@@ -1,0 +1,437 @@
+AftonR_Form2
+Imports MySqlConnector
+Imports System.Data
+
+Public Class Form2
+
+    ' Conexion a la base de datos
+    Private conexion As String =
+        "Server=localhost;Port=3306;Database=aftonrobotics;User ID=root;Password=;"
+
+    ' ID del registro seleccionado
+    Private idPracticaSeleccionada As Integer = 0
+
+    ' Al iniciar el formulario
+    Private Sub Form2_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+
+        CargarCarreras()
+
+        cmbTipoRegistro.Items.Clear()
+        cmbTipoRegistro.Items.Add("Practicante")
+        cmbTipoRegistro.Items.Add("Invitado")
+
+        cmbEstado.Items.Clear()
+        cmbEstado.Items.Add("Pendiente")
+        cmbEstado.Items.Add("En proceso")
+        cmbEstado.Items.Add("Finalizada")
+
+        dgvAgenda.ReadOnly = True
+        dgvAgenda.SelectionMode = DataGridViewSelectionMode.FullRowSelect
+        dgvAgenda.MultiSelect = False
+        dgvAgenda.AllowUserToAddRows = False
+        dgvAgenda.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
+
+        CargarPracticas()
+
+    End Sub
+
+    ' Cargar carreras desde MySQL
+    Private Sub CargarCarreras()
+
+        Try
+            Using cn As New MySqlConnection(conexion)
+
+                Dim consulta As String =
+                    "SELECT id_carrera, n_carrera FROM carrera ORDER BY n_carrera"
+
+                Dim adaptador As New MySqlDataAdapter(consulta, cn)
+                Dim tabla As New DataTable()
+
+                adaptador.Fill(tabla)
+
+                cmbCarrera.DataSource = tabla
+                cmbCarrera.DisplayMember = "n_carrera"
+                cmbCarrera.ValueMember = "id_carrera"
+                cmbCarrera.SelectedIndex = -1
+
+            End Using
+
+        Catch ex As Exception
+            MessageBox.Show("Error al cargar carreras: " & ex.Message)
+        End Try
+
+    End Sub
+
+    ' Mostrar todos los registros
+    Private Sub CargarPracticas()
+
+        Try
+            Using cn As New MySqlConnection(conexion)
+
+                Dim consulta As String =
+                    "SELECT p.id_practica, p.nombre_alumno, " &
+                    "c.n_carrera AS carrera, p.tipo_registro, p.estado " &
+                    "FROM practicas_profesionales p " &
+                    "INNER JOIN carrera c ON p.id_carrera = c.id_carrera " &
+                    "ORDER BY p.id_practica"
+
+                Dim adaptador As New MySqlDataAdapter(consulta, cn)
+                Dim tabla As New DataTable()
+
+                adaptador.Fill(tabla)
+                dgvAgenda.DataSource = tabla
+
+                dgvAgenda.Columns("id_practica").HeaderText = "ID"
+                dgvAgenda.Columns("nombre_alumno").HeaderText = "Nombre del alumno"
+                dgvAgenda.Columns("carrera").HeaderText = "Carrera"
+                dgvAgenda.Columns("tipo_registro").HeaderText = "Tipo de registro"
+                dgvAgenda.Columns("estado").HeaderText = "Estado"
+
+            End Using
+
+        Catch ex As Exception
+            MessageBox.Show("Error al consultar prácticas: " & ex.Message)
+        End Try
+
+    End Sub
+
+    ' Guardar practicante
+    Private Sub btnGuardar_Click(sender As Object, e As EventArgs) Handles btnGuardar.Click
+
+        If cmbCarrera.SelectedIndex = -1 OrElse
+           String.IsNullOrWhiteSpace(txtNombreAlumno.Text) OrElse
+           cmbTipoRegistro.SelectedIndex = -1 OrElse
+           cmbEstado.SelectedIndex = -1 Then
+
+            MessageBox.Show("Completa todos los campos.")
+            Return
+
+        End If
+
+        Try
+            Using cn As New MySqlConnection(conexion)
+
+                cn.Open()
+
+                Dim consulta As String =
+                    "INSERT INTO practicas_profesionales " &
+                    "(id_carrera, nombre_alumno, tipo_registro, estado) " &
+                    "VALUES (@carrera, @nombre, @tipo, @estado)"
+
+                Using cmd As New MySqlCommand(consulta, cn)
+
+                    cmd.Parameters.AddWithValue("@carrera", cmbCarrera.SelectedValue)
+                    cmd.Parameters.AddWithValue("@nombre", txtNombreAlumno.Text.Trim())
+                    cmd.Parameters.AddWithValue("@tipo", cmbTipoRegistro.Text)
+                    cmd.Parameters.AddWithValue("@estado", cmbEstado.Text)
+
+                    cmd.ExecuteNonQuery()
+
+                End Using
+
+            End Using
+
+            MessageBox.Show("Práctica registrada correctamente.")
+
+            CargarPracticas()
+            LimpiarCampos()
+
+        Catch ex As Exception
+            MessageBox.Show("Error al guardar: " & ex.Message)
+        End Try
+
+    End Sub
+
+    ' Seleccionar un registro de la tabla
+    Private Sub dgvAgenda_CellClick(sender As Object, e As DataGridViewCellEventArgs) Handles dgvAgenda.CellClick
+
+        If e.RowIndex < 0 Then Return
+
+        Dim fila As DataGridViewRow = dgvAgenda.Rows(e.RowIndex)
+
+        idPracticaSeleccionada =
+            Convert.ToInt32(fila.Cells("id_practica").Value)
+
+        txtNombreAlumno.Text =
+            fila.Cells("nombre_alumno").Value.ToString()
+
+        cmbTipoRegistro.Text =
+            fila.Cells("tipo_registro").Value.ToString()
+
+        cmbEstado.Text =
+            fila.Cells("estado").Value.ToString()
+
+        CargarCarreraSeleccionada()
+
+        txtBuscarID.Text = idPracticaSeleccionada.ToString()
+
+    End Sub
+
+    ' Recuperar la carrera del registro seleccionado
+    Private Sub CargarCarreraSeleccionada()
+
+        If idPracticaSeleccionada = 0 Then Return
+
+        Try
+            Using cn As New MySqlConnection(conexion)
+
+                cn.Open()
+
+                Dim consulta As String =
+                    "SELECT id_carrera FROM practicas_profesionales " &
+                    "WHERE id_practica = @id"
+
+                Using cmd As New MySqlCommand(consulta, cn)
+
+                    cmd.Parameters.AddWithValue("@id", idPracticaSeleccionada)
+
+                    Dim resultado = cmd.ExecuteScalar()
+
+                    If resultado IsNot Nothing Then
+                        cmbCarrera.SelectedValue = Convert.ToInt32(resultado)
+                    End If
+
+                End Using
+
+            End Using
+
+        Catch ex As Exception
+            MessageBox.Show("Error al cargar carrera: " & ex.Message)
+        End Try
+
+    End Sub
+
+    ' Buscar por ID
+
+    Private Sub btnBuscar_Click(sender As Object, e As EventArgs) Handles btnBuscar.Click
+
+        Dim id As Integer
+
+        If Not Integer.TryParse(txtBuscarID.Text.Trim(), id) OrElse id <= 0 Then
+            MessageBox.Show("Ingresa un ID válido.")
+            Return
+        End If
+
+        Try
+            Using cn As New MySqlConnection(conexion)
+
+                cn.Open()
+
+                Dim consulta As String =
+                "SELECT p.id_practica, p.nombre_alumno, " &
+                "c.n_carrera AS carrera, p.tipo_registro, p.estado " &
+                "FROM practicas_profesionales p " &
+                "INNER JOIN carrera c ON p.id_carrera = c.id_carrera " &
+                "WHERE p.id_practica = @id"
+
+                Using cmd As New MySqlCommand(consulta, cn)
+
+                    cmd.Parameters.AddWithValue("@id", id)
+
+                    Dim adaptador As New MySqlDataAdapter(cmd)
+                    Dim tabla As New DataTable()
+
+                    adaptador.Fill(tabla)
+
+                    If tabla.Rows.Count > 0 Then
+
+                        ' Mostrar el resultado en el DataGridView
+                        dgvAgenda.DataSource = tabla
+
+                        ' Configurar encabezados
+                        dgvAgenda.Columns("id_practica").HeaderText = "ID"
+                        dgvAgenda.Columns("nombre_alumno").HeaderText = "Nombre del alumno"
+                        dgvAgenda.Columns("carrera").HeaderText = "Carrera"
+                        dgvAgenda.Columns("tipo_registro").HeaderText = "Tipo de registro"
+                        dgvAgenda.Columns("estado").HeaderText = "Estado"
+
+                        ' Mostrar datos en los controles
+                        idPracticaSeleccionada = id
+
+                        txtNombreAlumno.Text = tabla.Rows(0)("nombre_alumno").ToString()
+
+                        cmbTipoRegistro.Text = tabla.Rows(0)("tipo_registro").ToString()
+
+                        cmbEstado.Text = tabla.Rows(0)("estado").ToString()
+
+                        ' Recuperar la carrera
+                        Dim consultaCarrera As String =
+                        "SELECT id_carrera FROM practicas_profesionales WHERE id_practica = @id"
+
+                        Using cmdCarrera As New MySqlCommand(consultaCarrera, cn)
+
+                            cmdCarrera.Parameters.AddWithValue("@id", id)
+
+                            cmbCarrera.SelectedValue =
+                            Convert.ToInt32(cmdCarrera.ExecuteScalar())
+
+                        End Using
+
+                        MessageBox.Show("Alumno encontrado correctamente.")
+
+                    Else
+
+                        MessageBox.Show("No se encontró el registro solicitado.")
+
+                    End If
+
+                End Using
+
+            End Using
+
+        Catch ex As Exception
+
+            MessageBox.Show("Error al buscar: " & ex.Message)
+
+        End Try
+
+    End Sub
+
+
+
+
+    ' Modificar registro
+    Private Sub btnModificar_Click(sender As Object, e As EventArgs) Handles btnModificar.Click
+
+        If idPracticaSeleccionada = 0 Then
+            MessageBox.Show("Primero selecciona o busca un alumno.")
+            Return
+        End If
+
+        If cmbCarrera.SelectedIndex = -1 OrElse
+           String.IsNullOrWhiteSpace(txtNombreAlumno.Text) OrElse
+           cmbTipoRegistro.SelectedIndex = -1 OrElse
+           cmbEstado.SelectedIndex = -1 Then
+
+            MessageBox.Show("Completa todos los campos.")
+            Return
+
+        End If
+
+        Try
+            Using cn As New MySqlConnection(conexion)
+
+                cn.Open()
+
+                Dim consulta As String =
+                    "UPDATE practicas_profesionales SET " &
+                    "id_carrera = @carrera, " &
+                    "nombre_alumno = @nombre, " &
+                    "tipo_registro = @tipo, " &
+                    "estado = @estado " &
+                    "WHERE id_practica = @id"
+
+                Using cmd As New MySqlCommand(consulta, cn)
+
+                    cmd.Parameters.AddWithValue("@carrera", cmbCarrera.SelectedValue)
+                    cmd.Parameters.AddWithValue("@nombre", txtNombreAlumno.Text.Trim())
+                    cmd.Parameters.AddWithValue("@tipo", cmbTipoRegistro.Text)
+                    cmd.Parameters.AddWithValue("@estado", cmbEstado.Text)
+                    cmd.Parameters.AddWithValue("@id", idPracticaSeleccionada)
+
+                    Dim resultado As Integer = cmd.ExecuteNonQuery()
+
+                    If resultado > 0 Then
+                        MessageBox.Show("Registro actualizado correctamente.")
+                    Else
+                        MessageBox.Show("No se encontró el registro.")
+                    End If
+
+                End Using
+
+            End Using
+
+            CargarPracticas()
+            LimpiarCampos()
+
+        Catch ex As Exception
+            MessageBox.Show("Error al modificar: " & ex.Message)
+        End Try
+
+    End Sub
+
+    ' Eliminar registro
+    Private Sub btnEliminar_Click(sender As Object, e As EventArgs) Handles btnEliminar.Click
+
+        If idPracticaSeleccionada = 0 Then
+            MessageBox.Show("Selecciona un alumno primero.")
+            Return
+        End If
+
+        Dim respuesta As DialogResult =
+            MessageBox.Show(
+                "¿Deseas eliminar este registro?",
+                "Confirmar eliminación",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question
+            )
+
+        If respuesta = DialogResult.Yes Then
+
+            Try
+                Using cn As New MySqlConnection(conexion)
+
+                    cn.Open()
+
+                    Dim consulta As String =
+                        "DELETE FROM practicas_profesionales " &
+                        "WHERE id_practica = @id"
+
+                    Using cmd As New MySqlCommand(consulta, cn)
+
+                        cmd.Parameters.AddWithValue("@id", idPracticaSeleccionada)
+                        cmd.ExecuteNonQuery()
+
+                    End Using
+
+                End Using
+
+                MessageBox.Show("Registro eliminado correctamente.")
+
+                CargarPracticas()
+                LimpiarCampos()
+
+            Catch ex As Exception
+                MessageBox.Show("Error al eliminar: " & ex.Message)
+            End Try
+
+        End If
+
+    End Sub
+
+    ' Actualizar tabla
+    Private Sub btnActualizar_Click(sender As Object, e As EventArgs) Handles btnActualizar.Click
+
+        CargarPracticas()
+        LimpiarCampos()
+
+    End Sub
+
+    ' Limpiar campos
+    Private Sub btnLimpiar_Click(sender As Object, e As EventArgs)
+
+        LimpiarCampos()
+
+    End Sub
+
+    ' Cerrar el form2
+    Private Sub Form2_FormClosed(sender As Object, e As FormClosedEventArgs) Handles Me.FormClosed
+        Form1.Show()
+    End Sub
+    Private Sub LimpiarCampos()
+
+        idPracticaSeleccionada = 0
+
+        txtNombreAlumno.Clear()
+        txtBuscarID.Clear()
+
+        cmbCarrera.SelectedIndex = -1
+        cmbTipoRegistro.SelectedIndex = -1
+        cmbEstado.SelectedIndex = -1
+
+        dgvAgenda.ClearSelection()
+
+    End Sub
+
+End Class
+
